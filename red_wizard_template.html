@@ -32,7 +32,8 @@
         <h2 class="name">{{ wizard.name }}</h2>
         <p>Medium Humanoid ({{ wizard.race }}), {{ wizard.alignment }}</p>
         <p><span class="property">Armor Class:</span> {{ wizard.armor_class }}</p>
-        <p><span class="property">Hit Points:</span> {{ wizard.hit_points }} ({{ wizard.level }}d8 + {{ wizard.level * wizard.ability_modifiers.con_modifier }})</p>
+        {% set hp_bonus = wizard.level * wizard.ability_modifiers.con_modifier %}
+        <p><span class="property">Hit Points:</span> {{ wizard.hit_points }} ({{ wizard.level }}d8{% if hp_bonus > 0 %} + {{ hp_bonus }}{% elif hp_bonus < 0 %} - {{ -hp_bonus }}{% endif %})</p>
         <p><span class="property">Speed:</span> 30 ft.</p>
         
         <div class="red-line"></div>

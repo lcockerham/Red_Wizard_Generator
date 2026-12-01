@@ -15,6 +15,7 @@ import json
 import os
 import unittest
 from unittest.mock import patch
+from jinja2 import Environment, FileSystemLoader
 from red_wizard_generator import main
 from red_wizards_utils import (
     calculate_hit_points, generate_ability_scores, generate_spell_save_dc,
@@ -516,6 +517,53 @@ class TestWizardIntegration(unittest.TestCase):
             self.assertIn("age", self.wizard)
         else:
             self.assertNotIn("age", self.wizard)
+
+
+class TestHitPointsTemplate(unittest.TestCase):
+    """The Hit Points dice expression in red_wizard_template.html."""
+
+    @staticmethod
+    def make_wizard(level, con_modifier):
+        """Return a minimal wizard dict with every field the template reads."""
+        return {
+            "name": "Test Wizard", "level": level, "race": "Human",
+            "living_status": "undead", "arcane_tradition": "Evocation",
+            "alignment": "Lawful Evil", "armor_class": 10,
+            "hit_points": (8 + con_modifier) * level,
+            "ability_scores": {k: 10 for k in ("STR", "DEX", "CON", "INT", "WIS", "CHA")},
+            "ability_modifiers": {
+                "str_modifier": 0, "dex_modifier": 0, "con_modifier": con_modifier,
+                "int_modifier": 0, "wis_modifier": 0, "cha_modifier": 0,
+            },
+            "proficiency_bonus": 2, "saving_throws": {"INT": 2, "WIS": 2},
+            "spell_save_dc": 10, "spell_attack_bonus": 2,
+            "spell_list": {"at_will": [], "2_per_day": [], "1_per_day": []},
+            "skills": {"Arcana": 2, "Deception": 2, "Insight": 2, "Stealth": 0,
+                       "Passive_Perception": 10},
+            "languages": ["Common"],
+        }
+
+    def render_hit_points(self, level, con_modifier):
+        """Render the template for one wizard and return its Hit Points line."""
+        env = Environment(loader=FileSystemLoader(os.path.dirname(os.path.abspath(__file__))))
+        html = env.get_template("red_wizard_template.html").render(
+            wizards=[self.make_wizard(level, con_modifier)])
+        line = next(l for l in html.splitlines() if "Hit Points:" in l)
+        return line.split("</span>", 1)[1].split("</p>", 1)[0].strip()
+
+    def test_negative_con_modifier_uses_minus(self):
+        """A negative Con modifier renders as 'Nd8 - X', never '+ -'."""
+        hp_line = self.render_hit_points(3, -1)
+        self.assertNotIn("+ -", hp_line)
+        self.assertEqual(hp_line, "21 (3d8 - 3)")
+
+    def test_positive_con_modifier_uses_plus(self):
+        """A positive Con modifier renders as 'Nd8 + X'."""
+        self.assertEqual(self.render_hit_points(3, 2), "30 (3d8 + 6)")
+
+    def test_zero_con_modifier_has_no_bonus(self):
+        """A Con modifier of 0 renders as just 'Nd8'."""
+        self.assertEqual(self.render_hit_points(3, 0), "24 (3d8)")
 
 
 if __name__ == "__main__":
